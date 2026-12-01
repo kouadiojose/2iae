@@ -14,6 +14,7 @@ import { brancherVite, servirStatique } from "./vite";
 import { pool } from "./db";
 import { demarrerTaches } from "./taches";
 import { politiquePermissions } from "./visio";
+import { HORS_LIGNE, brancherHorsLigne } from "./hors-ligne";
 
 // Dernier filet : une erreur imprévue est journalisée sans faire tomber le
 // campus (les lives en cours et l'état temps réel vivent dans ce processus).
@@ -29,6 +30,10 @@ if (estProduction && !process.env.UPLOADS_DIR) {
 const app = express();
 app.set("trust proxy", 1);
 app.disable("x-powered-by");
+
+const serveur = createServer(app);
+// Mode hors ligne (server/hors-ligne.ts) : tout en premier, avant toute autre chose.
+brancherHorsLigne(app, serveur);
 
 // HTTPS obligatoire en production (l'en-tête vient du proxy Railway ; la
 // sonde /api/health, qui frappe le conteneur en direct, n'est pas redirigée).
@@ -104,8 +109,6 @@ enregistrerRoutes(app);
 app.use("/api", (_req, res) => res.status(404).json({ message: "Route inconnue." }));
 app.use(gestionnaireErreurs);
 
-const serveur = createServer(app);
-
 (async () => {
   if (estProduction) servirStatique(app);
   else await brancherVite(app, serveur);
@@ -114,6 +117,8 @@ const serveur = createServer(app);
 
   serveur.listen(config.port, "0.0.0.0", () => {
     console.log(`🎓 Campus numérique 2IAE à l'écoute sur le port ${config.port} (${estProduction ? "production" : "développement"})`);
-    demarrerTaches();
+    // Hors ligne : aucune tâche de fond (rappels, e-mails, notifications, ouverture des classes...).
+    if (HORS_LIGNE) console.log("[taches] mode hors ligne : aucune tâche de fond démarrée.");
+    else demarrerTaches();
   });
 })();

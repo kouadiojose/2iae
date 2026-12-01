@@ -11,6 +11,7 @@
 // « Vidéos et examens » et la ligne « Leçons, devoirs et notes » (simple/blocs-cours.tsx) ; plus aucun cours caché :
 // ceux qui ne sont pas montrés viennent dessous, en « Mes autres cours ».
 import { BlocDemarrer } from "../live/BlocDemarrer";
+import { CompteurARanger } from "../rangement/CompteurARanger";
 import { cn } from "@/lib/utils";
 import { Page } from "@/components/layout/coquille";
 import { useMaintenant } from "@/components/ui/compte-a-rebours";
@@ -44,6 +45,7 @@ export default function PageEnseigner() {
       </header>
       {/* « Démarrer un cours » (tout de suite, sans question) et « Réunion » : deux gros boutons égaux (21 novembre 2026). */}
       <BlocDemarrer />
+      <CompteurARanger />
       {isLoading ? (
         <p className="text-[24px] font-bold text-texte-doux" aria-busy="true">
           {tx("blocs.chargement")}

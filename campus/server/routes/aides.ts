@@ -12,7 +12,7 @@ import { db } from "../db";
 import { exigerConnexion, moi, oublierUtilisateur } from "../auth";
 import { route, valider } from "../http";
 import { journal, utilisateurs } from "@shared/schema";
-import { aideConnue, TYPES_EVENEMENT_AIDE } from "@shared/aides";
+import { aideConnue, IDS_AIDES, TYPES_EVENEMENT_AIDE } from "@shared/aides";
 
 const schemaEvenements = z.object({
   evenements: z
@@ -23,32 +23,45 @@ const schemaEvenements = z.object({
           .regex(/^(besoin\.\d|reperes\.\w+|[a-z.-]+)$/)
           .refine(aideConnue, "aide inconnue"),
         type: z.enum(TYPES_EVENEMENT_AIDE),
-        page: z.string().max(120),
+        // Le chemin de la page (sans recherche) ; autre chose est remplacé par « / » plutôt que d'aller au journal.
+        page: z
+          .string()
+          .max(120)
+          .transform((p) => (/^\/[\w\-./:%~]*$/.test(p) ? p : "/")),
       }),
     )
     .max(20),
 });
 
-/** 60 événements par personne et par minute : au-delà, on laisse tomber sans bruit. */
+/**
+ * 60 événements par personne et par minute, et 300 par jour : au-delà, on laisse tomber sans bruit. Une personne
+ * normale en note quelques-uns par jour (au plus 2 cartes par aide) : le journal reste borné même si on rejoue la route.
+ */
 const LIMITE_PAR_MINUTE = 60;
-const compteurs = new Map<number, { debut: number; n: number }>();
+const LIMITE_PAR_JOUR = 300;
+const compteurs = new Map<number, { debut: number; n: number; jour: string; nJour: number }>();
 
 function autorise(id: number, n: number): number {
   const maintenant = Date.now();
-  const c = compteurs.get(id);
-  if (!c || maintenant - c.debut > 60_000) {
-    compteurs.set(id, { debut: maintenant, n });
-    return Math.min(n, LIMITE_PAR_MINUTE);
+  const jour = new Date(maintenant).toISOString().slice(0, 10);
+  let c = compteurs.get(id);
+  if (!c || c.jour !== jour) c = { debut: maintenant, n: 0, jour, nJour: 0 };
+  if (maintenant - c.debut > 60_000) {
+    c.debut = maintenant;
+    c.n = 0;
   }
-  const reste = Math.max(0, LIMITE_PAR_MINUTE - c.n);
-  c.n += n;
-  return Math.min(n, reste);
+  const accordes = Math.max(0, Math.min(n, LIMITE_PAR_MINUTE - c.n, LIMITE_PAR_JOUR - c.nJour));
+  c.n += accordes;
+  c.nJour += accordes;
+  compteurs.set(id, c);
+  return accordes;
 }
 
+// Ménage : les compteurs d'hier ne servent plus.
 setInterval(() => {
-  const limite = Date.now() - 120_000;
-  for (const [id, c] of compteurs) if (c.debut < limite) compteurs.delete(id);
-}, 120_000).unref();
+  const jour = new Date().toISOString().slice(0, 10);
+  for (const [id, c] of compteurs) if (c.jour !== jour) compteurs.delete(id);
+}, 60 * 60_000).unref();
 
 const ACTIONS: Record<string, string> = {
   montree: "aide_montree",
@@ -73,11 +86,20 @@ export function enregistrerAides(app: Express) {
       // L'écran d'une salle ne voit jamais d'aide : rien à noter.
       if (u.role === "salle") return res.status(204).end();
       const { evenements } = valider(schemaEvenements, req.body);
-      const gardes = evenements.slice(0, autorise(u.id, evenements.length));
+      // Au-delà de la limite, rien n'est écrit au journal ; les préférences (bornées, sans doublon) passent toujours :
+      // « Ne plus me le proposer » ne doit jamais être perdu.
+      let quota = autorise(u.id, evenements.length);
 
       const masquees: string[] = [];
       const reperes: string[] = [];
-      for (const e of gardes) {
+      for (const e of evenements) {
+        if (e.type === "repere_vu" && !e.aide.startsWith("reperes.")) continue;
+        // On ne masque qu'une carte du registre (pas une ligne de « Besoin d'aide ? » ni un repère).
+        if (e.type === "masquee" && !IDS_AIDES.includes(e.aide)) continue;
+        if (e.type === "masquee") masquees.push(e.aide);
+        if (e.type === "repere_vu") reperes.push(e.aide.replace(/^reperes\./, ""));
+        if (quota <= 0) continue;
+        quota--;
         if (e.type === "montree") {
           const [deja] = await db
             .select({ id: journal.id })
@@ -86,25 +108,31 @@ export function enregistrerAides(app: Express) {
             .limit(1);
           if (deja) continue;
         }
-        if (e.type === "repere_vu" && !e.aide.startsWith("reperes.")) continue;
         await db.insert(journal).values({ utilisateurId: u.id, action: ACTIONS[e.type], details: { aide: e.aide, page: e.page } });
-        if (e.type === "masquee" && !e.aide.startsWith("reperes.")) masquees.push(e.aide);
-        if (e.type === "repere_vu") reperes.push(e.aide.replace(/^reperes\./, ""));
       }
 
-      if (masquees.length || reperes.length) {
-        const [ligne] = await db.select({ preferences: utilisateurs.preferences }).from(utilisateurs).where(eq(utilisateurs.id, u.id));
-        const prefs = ligne?.preferences ?? {};
-        const ajouter = (actuel: string[] | undefined, plus: string[]) => [...new Set([...(actuel ?? []), ...plus])].slice(-50);
-        const miseAJour: Record<string, string[]> = {};
-        if (masquees.length) miseAJour.aidesMasquees = ajouter(prefs.aidesMasquees, masquees);
-        if (reperes.length) miseAJour.reperesVus = ajouter(prefs.reperesVus, reperes);
+      // Préférences : ajout en une seule requête SQL (deux onglets qui écrivent en même temps ne s'écrasent pas),
+      // sans doublon, 50 au plus par liste. Une valeur qui n'est pas une liste (fiche abîmée) repart de zéro.
+      const ajouts: [string, string[]][] = [];
+      if (masquees.length) ajouts.push(["aidesMasquees", [...new Set(masquees)]]);
+      if (reperes.length) ajouts.push(["reperesVus", [...new Set(reperes)]]);
+      for (const [cle, valeurs] of ajouts) {
+        const actuel = sql`case when jsonb_typeof(${utilisateurs.preferences} -> ${cle}::text) = 'array' then ${utilisateurs.preferences} -> ${cle}::text else '[]'::jsonb end`;
+        const fusion = sql`(
+          select coalesce(jsonb_agg(v order by o), '[]'::jsonb) from (
+            select v, min(o) as o from (
+              select e.v, e.o from jsonb_array_elements_text(${actuel}) with ordinality as e(v, o)
+              union all
+              select n.v, 1000000 + n.o from jsonb_array_elements_text(${JSON.stringify(valeurs)}::jsonb) with ordinality as n(v, o)
+            ) toutes group by v order by min(o) limit 50
+          ) gardees
+        )`;
         await db
           .update(utilisateurs)
-          .set({ preferences: sql`coalesce(${utilisateurs.preferences}, '{}'::jsonb) || ${JSON.stringify(miseAJour)}::jsonb` })
+          .set({ preferences: sql`coalesce(${utilisateurs.preferences}, '{}'::jsonb) || jsonb_build_object(${cle}::text, ${fusion})` })
           .where(eq(utilisateurs.id, u.id));
-        oublierUtilisateur(u.id);
       }
+      if (ajouts.length) oublierUtilisateur(u.id);
       res.status(204).end();
     }),
   );

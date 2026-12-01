@@ -135,6 +135,14 @@ l'offre gratuite d'un autre service (server/ia-gratuite.ts), sans carte bancaire
   ne pas y écrire d'informations personnelles. Pour la même raison, aucune copie d'étudiant n'y part : en mode
   IA du soir, l'aide à la correction demandée par un formateur répond que le campus corrige les copies le soir.
 
+## Rangement (agent de rangement)
+
+Origine `rangement:` : répondre selon le schéma. Deux sortes de demandes, au plus 20 par jour, une seule par objet :
+`rangement:seance:<id>` (à quel cours appartient cette séance, ou est-ce une réunion ; schéma `coursId`, `nature`,
+`confiance`, `raison` ; dans le doute : `inconnu`, `coursId` 0) et `rangement:paire:<a>-<b>` (ces deux cours du même
+formateur sont-ils le même cours ; schéma `memeCours`, `confiance`, `raison` ; dans le doute : non). La réponse ne
+déclenche jamais rien toute seule : elle précharge un bouton « C'était … » ou une question pour la direction.
+
 ## Mise en place (déjà faite)
 
 - Railway, service `campus` : `CAMPUS_IA_SOIR=oui` et `TRAVAUX_IA_JETON` (clé aléatoire, à ne jamais

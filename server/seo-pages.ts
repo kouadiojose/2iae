@@ -221,6 +221,13 @@ const PAGES: Record<string, MetaPage> = {
     image: SITE + "/images/tp-azaguie-2026/p06.jpg",
     jsonLd: [filAriane("Travaux pratiques à Azaguié", "/travaux-pratiques-azaguie"), VIDEO_TP_AZAGUIE],
   },
+  "/selab-2026": {
+    titre: "SELAB 2026 : le Groupe 2IAE remporte la compétition inter-écoles | Groupe 2IAE",
+    description:
+      "Dimanche 22 novembre 2026, au SELAB 2026, les étudiants du Groupe 2IAE remportent la compétition inter-écoles du ministère des Ressources animales et halieutiques : premiers au classement général, premiers à l'épreuve pratique avec 74 %.",
+    image: SITE + "/images/selab-2026/p01.jpg",
+    jsonLd: [filAriane("SELAB 2026", "/selab-2026")],
+  },
   "/prix-ics-2026": {
     titre: "Prix ICS 2025-2026 : 2IAE Meilleure école de formation, Séraphin Koua Meilleur dirigeant | Groupe 2IAE",
     description:

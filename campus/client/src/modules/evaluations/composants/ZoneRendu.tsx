@@ -262,7 +262,7 @@ export function ZoneRendu({
       />
 
       <div className="flex flex-col gap-2.5">
-        <Bouton taille="lg" pleineLargeur className="min-h-[64px] text-[17px]" icone={<Camera className="h-6 w-6" />} onClick={() => photo.current?.click()} chargement={traitement}>
+        <Bouton taille="lg" pleineLargeur className="min-h-[64px] text-[17px]" icone={<Camera className="h-6 w-6" />} onClick={() => photo.current?.click()} chargement={traitement} data-aide="rendre">
           {photos ? "Ajouter une page" : "Prendre en photo"}
         </Bouton>
         <Bouton variante="contour" pleineLargeur className="min-h-[52px]" icone={<Paperclip className="h-5 w-5" />} onClick={() => fichier.current?.click()} disabled={traitement}>

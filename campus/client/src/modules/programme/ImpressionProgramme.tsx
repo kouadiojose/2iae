@@ -127,7 +127,7 @@ export function PageImpression({
         {chargement ? (
           <Chargement lignes={3} />
         ) : erreur ? (
-          <Erreur message={erreur.message} />
+          <Erreur message={erreur.message} recharger />
         ) : !session ? (
           <EtatVide titre="Emploi du temps introuvable." texte="Il a peut-être été retiré, ou le lien est incomplet." action={<LienBouton href={retour}>{libelleRetour}</LienBouton>} />
         ) : (

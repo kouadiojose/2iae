@@ -9,14 +9,14 @@ import { t } from "@shared/textes/travail";
 import { CarteSeance } from "./CarteSeance";
 import { useFilSeances, type FiltresFil } from "./fil";
 
-export function FilDesSeances({ filtres, avecFormateur = false, vide }: { filtres: FiltresFil; avecFormateur?: boolean; vide?: ReactNode }) {
+export function FilDesSeances({ filtres, avecFormateur = false, vide, actionVide }: { filtres: FiltresFil; avecFormateur?: boolean; vide?: ReactNode; actionVide?: ReactNode }) {
   const tx = useTextes(t);
   const q = useFilSeances(filtres);
 
   if (q.isLoading) return <SquelettesSeances />;
   if (q.error && !q.data) return <Erreur message={tx("seances.erreur")} reessayer={() => void q.refetch()} />;
   const seances = q.data?.pages.flatMap((p) => p.seances) ?? [];
-  if (!seances.length) return <>{vide ?? <EtatVide icone={<CalendarCheck className="h-6 w-6" />} titre={tx("seances.vide.titre")} texte={tx("seances.vide.texte")} />}</>;
+  if (!seances.length) return <>{vide ?? <EtatVide icone={<CalendarCheck className="h-6 w-6" />} titre={tx("seances.vide.titre")} texte={tx("seances.vide.texte")} action={actionVide} />}</>;
 
   return (
     <div className="flex flex-col gap-5">

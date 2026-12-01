@@ -51,7 +51,15 @@ export async function api<T = unknown>(url: string, options: Options = {}): Prom
     const message =
       (contenu && typeof contenu === "object" && "message" in contenu && String((contenu as { message: unknown }).message)) ||
       "Une erreur est survenue. Réessaie dans un instant.";
-    throw new ErreurApi(reponse.status, message, (contenu as { details?: unknown } | null)?.details);
+    const details = (contenu as { details?: unknown } | null)?.details;
+    // Le moteur d'aide (modules/aides) écoute cet événement pour proposer une carte sur les erreurs connues.
+    try {
+      const code = details && typeof details === "object" && "code" in details ? ((details as { code?: unknown }).code ?? null) : null;
+      window.dispatchEvent(new CustomEvent("campus:erreur-api", { detail: { statut: reponse.status, code, url, methode } }));
+    } catch {
+      /* jamais bloquant */
+    }
+    throw new ErreurApi(reponse.status, message, details);
   }
   return contenu as T;
 }

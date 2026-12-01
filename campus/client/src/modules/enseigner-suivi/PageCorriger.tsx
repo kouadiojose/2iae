@@ -23,16 +23,20 @@ import { Carte, CarteLien, TitreSection } from "@/components/ui/carte";
 import { Chargement, EtatVide, Erreur } from "@/components/ui/divers";
 import { toast, toastErreur } from "@/components/ui/toast";
 import { post } from "@/lib/api";
+import { accueilDe, useMoi } from "@/lib/auth";
 import { rafraichir } from "@/lib/queryClient";
 import { useTextes } from "@/lib/textes";
 import { cn } from "@/lib/utils";
 import { selonNombre, t } from "@shared/textes/enseigner";
+import { t as textesAides } from "@shared/textes/aides";
 import type { CopiesEnAttenteDto } from "@shared/engagement/enseigner";
 import { cleFile, copiesPassees, depuis } from "./outils";
 import { CartesCorrections } from "./CartesCorrections";
 
 export default function PageCorriger() {
   const tx = useTextes(t);
+  const txa = useTextes(textesAides);
+  const { moi } = useMoi();
   const devoir = Number(new URLSearchParams(useSearch()).get("devoir")) || null;
   const { data, isLoading, error, refetch } = useQuery<CopiesEnAttenteDto>({ queryKey: [cleFile(devoir)] });
   const [envoi, setEnvoi] = useState(false);
@@ -108,6 +112,11 @@ export default function PageCorriger() {
           icone={data.envoyeesAujourdhui > 0 ? <CheckCircle2 className="h-6 w-6" /> : <ClipboardCheck className="h-6 w-6" />}
           titre={data.envoyeesAujourdhui > 0 ? tx("corriger.bravo") : tx("corriger.vide.titre")}
           texte={data.envoyeesAujourdhui > 0 ? selonNombre(tx, "corriger.aujourdhui", data.envoyeesAujourdhui) : tx("corriger.vide.texte")}
+          action={
+            <LienBouton href={moi ? accueilDe(moi) : "/enseigner"} variante="contour" className="min-h-[48px]">
+              {txa("vide.retourAccueil")}
+            </LienBouton>
+          }
         />
       )}
 

@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
-import { Bell, BookImage, LogOut, User, WifiOff, Settings2, HelpCircle, MessageCircleQuestion, CloudUpload, ChevronDown, Repeat, LayoutGrid } from "lucide-react";
+import { Bell, BookImage, LogOut, User, WifiOff, Settings2, HelpCircle, MessageCircleQuestion, LifeBuoy, CloudUpload, ChevronDown, Repeat, LayoutGrid } from "lucide-react";
 import { useMoiConnecte, seDeconnecter, basculerCasquette } from "@/lib/auth";
 import { useTousEvenements } from "@/lib/flux";
 import { queryClient, rafraichir } from "@/lib/queryClient";
@@ -19,6 +19,8 @@ import { InstallationMobile } from "@/modules/pwa/InstallationMobile";
 import { manuelsDuRole } from "@/modules/manuels/manuels";
 import { useTextes } from "@/lib/textes";
 import { t as textesManuels } from "@shared/textes/manuels";
+import { t as textesAides } from "@shared/textes/aides";
+import { FenetreBesoinAide } from "@/modules/aides/FenetreBesoinAide";
 import { LIBELLES_ROLES, estProfilCampus, estProfilRegie, libelleProfil } from "@shared/schema";
 import { classeOuverteEnAvance } from "@shared/ouverture";
 import type { EnCours, CompteurNotifications } from "@shared/api";
@@ -187,10 +189,13 @@ function MenuProfil() {
   const moi = useMoiConnecte();
   const [, naviguer] = useLocation();
   const txManuels = useTextes(textesManuels);
+  const txAides = useTextes(textesAides);
+  const [besoinOuvert, setBesoinOuvert] = useState(false);
   // Chargé du campus : ni profil, ni visite, ni manuel de l'équipe (son espace tient en gros carrés) ; se déconnecter.
   const campus = estProfilCampus(moi);
   const manuels = campus ? [] : manuelsDuRole(moi.role, estProfilRegie(moi));
   return (
+    <>
     <Menu
       declencheur={
         <button className="rounded-full ring-offset-2 hover:ring-2 hover:ring-orange" aria-label="Mon compte">
@@ -234,9 +239,14 @@ function MenuProfil() {
           {manuels.length > 1 ? txManuels(m.id === "etudiants" ? "menu.etudiants" : "menu.formateurs") : txManuels("menu.mien")}
         </ElementMenu>
       ))}
+      {!campus && (
+        <ElementMenu icone={<LifeBuoy className="h-4 w-4" />} onSelect={() => setBesoinOuvert(true)}>
+          {txAides("besoin.menu")}
+        </ElementMenu>
+      )}
       {lienAide(moi) && (
         <ElementMenu icone={<MessageCircleQuestion className="h-4 w-4" />} onSelect={() => window.open(lienAide(moi)!, "_blank", "noopener")}>
-          Besoin d'aide ? (WhatsApp)
+          {txAides("menu.whatsapp")}
         </ElementMenu>
       )}
       <SeparateurMenu />
@@ -244,6 +254,8 @@ function MenuProfil() {
         Se déconnecter
       </ElementMenu>
     </Menu>
+    {!campus && <FenetreBesoinAide ouverte={besoinOuvert} onFermer={() => setBesoinOuvert(false)} />}
+    </>
   );
 }
 

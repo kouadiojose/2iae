@@ -48,6 +48,7 @@ import { enregistrerCrm } from "./crm";
 import { enregistrerScolarite } from "./scolarite";
 import { enregistrerVisioCampus } from "../visio-campus";
 import { enregistrerRangement } from "./rangement";
+import { enregistrerAides } from "./aides";
 import { enregistrerTravauxIa } from "./travaux-ia";
 import { enregistrerProfesseurs } from "./professeurs";
 import { enregistrerMur } from "./mur";
@@ -109,4 +110,5 @@ export function enregistrerRoutes(app: Express) {
   enregistrerFormateurs(app);
   enregistrerVisioCampus(app);
   enregistrerRangement(app); // agent de rangement (chantier 3)
+  enregistrerAides(app); // aide dans l'écran : mesure (chantier 4)
 }

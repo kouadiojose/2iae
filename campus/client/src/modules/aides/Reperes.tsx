@@ -1,13 +1,13 @@
 // Les repères de première visite : au plus trois bulles, une à la fois, accrochées à un élément de l'écran.
 // Elles ne bloquent rien (ni voile, ni focus). « Compris » ou « Ne plus montrer » les retire pour toujours.
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { useMoi } from "@/lib/auth";
 import { useTextes } from "@/lib/textes";
 import { t } from "@shared/textes/aides";
 import { REPERES, type EcranRepere } from "@shared/aides";
 import type { Moi } from "@shared/schema";
-import { definirReperesAffiches, noter, retenir } from "./mesure";
+import { definirReperesAffiches, estRetenu, noter, retenir } from "./mesure";
 
 const DELAI_MS = 1500;
 const ATTENTE_MAX_MS = 8000;
@@ -24,7 +24,7 @@ export function Reperes() {
   const { moi } = useMoi();
   const [chemin] = useLocation();
   const ecran = moi ? ecranDe(chemin, moi) : null;
-  const vu = Boolean(ecran && moi?.preferences?.reperesVus?.includes(ecran));
+  const vu = Boolean(ecran && (moi?.preferences?.reperesVus?.includes(ecran) || estRetenu("reperesVus", ecran)));
   if (!moi || !ecran || vu) return null;
   return <Bulles key={ecran} ecran={ecran} />;
 }
@@ -104,6 +104,7 @@ function Bulle({
   onPlusMontrer: () => void;
 }) {
   const [pos, setPos] = useState<Position | null>(null);
+  const bulle = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
     const el = etape.selecteur ? document.querySelector<HTMLElement>(etape.selecteur) : null;
@@ -116,9 +117,18 @@ function Bulle({
       }
       const cible = document.querySelector<HTMLElement>(etape.selecteur)?.getBoundingClientRect();
       if (!cible) return;
-      const place = window.innerHeight - cible.bottom;
-      const hauteurBulle = 190;
-      const haut = place > hauteurBulle + 16 ? cible.bottom + 12 : Math.max(8, cible.top - hauteurBulle - 12);
+      // Hauteur réelle de la bulle (estimée au premier passage) ; le bas utile s'arrête à la barre d'onglets du téléphone.
+      const hauteurBulle = bulle.current?.offsetHeight || 210;
+      const barre = document.querySelector('nav[aria-label="Navigation"]')?.getBoundingClientRect();
+      const basUtile = barre && barre.height > 0 && barre.top > 0 ? barre.top : window.innerHeight;
+      // Sous la cible si la place suffit, sinon au-dessus ; une cible trop haute pour l'un et l'autre (une liste de
+      // cours) garde son titre visible : la bulle se pose en bas de l'écran, au-dessus de la barre d'onglets.
+      const haut =
+        basUtile - cible.bottom >= hauteurBulle + 24
+          ? cible.bottom + 12
+          : cible.top >= hauteurBulle + 20
+            ? cible.top - hauteurBulle - 12
+            : Math.max(8, basUtile - hauteurBulle - 12);
       const gauche = Math.min(Math.max(12, cible.left + cible.width / 2 - largeur / 2), window.innerWidth - largeur - 12);
       setPos({ haut, gauche, largeur, cible });
     };
@@ -145,6 +155,7 @@ function Bulle({
         />
       )}
       <div
+        ref={bulle}
         role="status"
         aria-live="polite"
         data-repere={etape.cle}
@@ -158,7 +169,7 @@ function Bulle({
             {suivant}
           </button>
         </div>
-        <button type="button" onClick={onPlusMontrer} className="self-start text-[14px] font-semibold text-texte-doux underline underline-offset-4 hover:text-encre">
+        <button type="button" onClick={onPlusMontrer} className="-my-2 min-h-[44px] self-start text-[14px] font-semibold text-texte-doux underline underline-offset-4 hover:text-encre">
           {plusMontrer}
         </button>
       </div>

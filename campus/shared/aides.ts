@@ -12,8 +12,8 @@ export type Declencheur =
   | { type: "inactivite"; secondes: number }
   /** Au moins trois passages entre ces motifs (syntaxe wouter) en moins d'une minute, dont un deux fois. */
   | { type: "va-et-vient"; entre: string[] }
-  /** Une erreur d'API connue. `url` est la source d'une RegExp. */
-  | { type: "erreur"; statut: number[]; url?: string; code?: string };
+  /** Une erreur d'API connue. `url` est la source d'une RegExp ; `methode` : seulement pour ce verbe (GET : une page qui se charge). */
+  | { type: "erreur"; statut: number[]; url?: string; code?: string; methode?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" };
 
 /** `libelle` est une clé de shared/textes/aides.ts. */
 export type ActionAide = { libelle: string } & (
@@ -113,9 +113,11 @@ export const AIDES: Aide[] = [
   }),
   aide({
     id: "acces.refuse",
-    pour: ["formateur", "equipe"],
+    // Formateur seulement, et seulement à la lecture d'un cours : la direction voit tous les cours, un 403 de la vie
+    // scolaire vient de son profil, et un 403 sur une action (« seul le formateur peut faire cela ») n'a rien à voir.
+    pour: ["formateur"],
     pages: ["*"],
-    declencheur: { type: "erreur", statut: [403], url: "^/api/(cours|seances)/" },
+    declencheur: { type: "erreur", statut: [403], url: "^/api/(cours|seances)/", methode: "GET" },
     action: { type: "whatsapp" },
   }),
   aide({

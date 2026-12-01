@@ -36,14 +36,14 @@ export function CarteAide({
       data-carte-aide={aide.id}
       className="fixed bottom-28 right-4 z-[45] flex w-[calc(100%-2rem)] max-w-[360px] flex-col gap-3 rounded-[20px] bg-creme p-5 shadow-carte lg:bottom-6 lg:right-6"
     >
-      <button type="button" onClick={onFermer} aria-label={tx("carte.fermer")} className="absolute right-2 top-2 grid h-10 w-10 place-items-center rounded-full text-texte-doux hover:bg-white hover:text-encre">
+      <button type="button" onClick={onFermer} aria-label={tx("carte.fermer")} className="absolute right-1.5 top-1.5 grid h-11 w-11 place-items-center rounded-full text-texte-doux hover:bg-white hover:text-encre">
         <X className="h-5 w-5" aria-hidden />
       </button>
       <p className="pr-10 text-[18px] font-bold leading-snug text-encre">{tx(aide.phrase as never)}</p>
       <button type="button" onClick={onSuivre} className="min-h-[56px] rounded-[16px] bg-orange px-5 text-[18px] font-black text-encre hover:bg-encre hover:text-white">
         {tx(aide.action.libelle as never)}
       </button>
-      <button type="button" onClick={onMasquer} className="self-start text-[14px] font-semibold text-texte-doux underline underline-offset-4 hover:text-encre">
+      <button type="button" onClick={onMasquer} className="-my-2 min-h-[44px] self-start text-[14px] font-semibold text-texte-doux underline underline-offset-4 hover:text-encre">
         {tx("carte.masquer")}
       </button>
     </div>

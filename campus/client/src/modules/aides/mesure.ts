@@ -1,6 +1,6 @@
 // Mesure de l'aide dans l'écran : une file d'événements envoyée par lots toutes les 10 secondes, et à la
 // fermeture de la page (sendBeacon). Le serveur écrit au journal (server/routes/aides.ts).
-import { post } from "@/lib/api";
+import { ErreurApi, post } from "@/lib/api";
 import { queryClient, rafraichir } from "@/lib/queryClient";
 import type { TypeEvenementAide } from "@shared/aides";
 import type { Moi } from "@shared/schema";
@@ -14,16 +14,34 @@ function lot(): Evenement[] {
   return file.splice(0, 20);
 }
 
-/** Envoie ce qui attend, tout de suite. */
-export async function envoyerMaintenant(): Promise<void> {
-  const evenements = lot();
-  if (!evenements.length) return;
+let envoiEnCours = false;
+
+/**
+ * Envoie ce qui attend, tout de suite. Vrai si tout est parti. Sans réseau (ou serveur indisponible), le lot
+ * revient dans la file pour le prochain essai ; refusé par le serveur (4xx), il est abandonné.
+ */
+export async function envoyerMaintenant(): Promise<boolean> {
+  if (envoiEnCours) return false;
+  envoiEnCours = true;
   try {
-    await post("/api/aides/evenements", { evenements });
-  } catch {
-    /* la mesure ne gêne jamais personne */
+    while (file.length) {
+      const evenements = lot();
+      try {
+        await post("/api/aides/evenements", { evenements });
+      } catch (e) {
+        const statut = e instanceof ErreurApi ? e.statut : 0;
+        if (statut === 0 || statut >= 500) {
+          file.unshift(...evenements);
+          if (file.length > 100) file.splice(100);
+          return false;
+        }
+        /* refusé : la mesure ne gêne jamais personne */
+      }
+    }
+    return true;
+  } finally {
+    envoiEnCours = false;
   }
-  if (file.length) void envoyerMaintenant();
 }
 
 function envoyerALaFermeture() {
@@ -59,12 +77,18 @@ export function noter(aide: string, type: TypeEvenementAide) {
  * ne revienne), on envoie sans attendre le lot, puis on relit la fiche auprès du serveur.
  */
 export async function retenir(cle: "aidesMasquees" | "reperesVus", valeur: string) {
+  retenus.add(`${cle}:${valeur}`);
   queryClient.setQueryData<Moi | null>(["/api/auth/moi"], (m) =>
     m ? { ...m, preferences: { ...m.preferences, [cle]: [...new Set([...(m.preferences?.[cle] ?? []), valeur])] } } : m,
   );
-  await envoyerMaintenant();
-  await rafraichir("/api/auth/moi");
+  demarrer();
+  // Relu seulement si le serveur l'a bien noté : sinon la fiche relue ferait revenir ce qu'on vient de retirer.
+  if (await envoyerMaintenant()) await rafraichir("/api/auth/moi");
 }
+
+/** Ce qui a été retiré dans cet onglet, même si le serveur ne l'a pas encore noté (réseau coupé, fiche relue). */
+const retenus = new Set<string>();
+export const estRetenu = (cle: "aidesMasquees" | "reperesVus", valeur: string) => retenus.has(`${cle}:${valeur}`);
 
 // Les repères de première visite occupent l'écran : aucune carte d'aide pendant ce temps.
 let reperesAffiches = false;

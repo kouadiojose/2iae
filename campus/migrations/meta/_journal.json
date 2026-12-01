@@ -316,6 +316,13 @@
       "when": 1795400000000,
       "tag": "0044_seances_a_confirmer",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1795500000000,
+      "tag": "0045_rangement",
+      "breakpoints": true
     }
   ]
 }

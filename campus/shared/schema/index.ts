@@ -37,3 +37,4 @@ export * from "./progression"; // C5
 export * from "./relances-auto"; // C4
 export * from "./corrections"; // correction automatique des copies (8 octobre 2026)
 export * from "./ext-mur"; // le mur du cours (15 octobre 2026)
+export * from "./rangement"; // agent de rangement (chantier 3, 1er décembre 2026)

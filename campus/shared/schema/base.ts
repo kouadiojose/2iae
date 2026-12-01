@@ -61,6 +61,10 @@ export type PreferencesUtilisateur = {
   push?: boolean;
   /** Visite guidée terminée. */
   visiteFaite?: boolean;
+  /** Écrans dont les repères de première visite ont été vus ou refusés (chantier 4 : aide dans l'écran). */
+  reperesVus?: string[];
+  /** Cartes d'aide que la personne ne veut plus se voir proposer (chantier 4). */
+  aidesMasquees?: string[];
   /** Compte de démonstration (supprimé par « npm run db:purge-demo »). */
   demo?: boolean;
   /**

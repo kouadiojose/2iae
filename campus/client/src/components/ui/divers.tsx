@@ -128,6 +128,11 @@ export function Erreur({ message, reessayer, className }: { message: string; ree
           Réessayer
         </button>
       )}
+      {!reessayer && (
+        <button onClick={() => window.location.reload()} className="rounded-lg bg-white px-3 py-1.5 text-sm font-bold text-danger hover:bg-danger hover:text-white">
+          Recharger la page
+        </button>
+      )}
     </div>
   );
 }

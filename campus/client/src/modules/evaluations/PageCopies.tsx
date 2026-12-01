@@ -32,6 +32,7 @@ import type { ListeCopies, CopieResume, CopieDetail, CritereGrille, LigneNoteDet
 import type { CorrigeAValider } from "@shared/engagement/corrections";
 import { selonNombre, t as tc } from "@shared/textes/corrections";
 import { t as textesDirect } from "@shared/textes/devoir-direct";
+import { t as textesAides } from "@shared/textes/aides";
 import { t as textesGroupe } from "@shared/textes/devoirs-groupe";
 import { Visionneuse, EnregistreurVocal } from "./composants/Correction";
 import { EtatCorrectionCopie, JustificationCritere, TraiterRelecture, propositionDuCampus, texteEcheance } from "./composants/CorrectionCampus";
@@ -69,6 +70,7 @@ export default function PageCopies({ id }: { id: string }) {
   const [chemin, naviguer] = useLocation();
   const { data, isLoading, error, refetch } = useQuery<ListeCopies>({ queryKey: ["/api/devoirs", devoirId, "copies"], enabled: Number.isInteger(devoirId) });
   const txc = useTextes(tc);
+  const txa = useTextes(textesAides);
   const [filtre, setFiltre] = useState<Filtre>("toutes");
   const [publier, setPublier] = useState(false);
   const [publication, setPublication] = useState(false);
@@ -296,6 +298,11 @@ export default function PageCopies({ id }: { id: string }) {
                     : "Toutes les copies rendues ont une note. Pensez à publier les notes."
                   : "Changez de filtre pour voir les autres copies."
               }
+              action={
+                <LienBouton href={`/enseigner/devoirs/${devoirId}`} variante="contour" className="min-h-[48px]">
+                  {txa("vide.voirDevoir")}
+                </LienBouton>
+              }
             />
           )}
           <p className="hidden items-center gap-2 text-xs text-texte-gris lg:flex">
@@ -348,7 +355,11 @@ export default function PageCopies({ id }: { id: string }) {
                   <Bouton onClick={() => aller(1)} className="min-h-[48px]">
                     Ouvrir la première copie
                   </Bouton>
-                ) : undefined
+                ) : (
+                  <LienBouton href={`/enseigner/devoirs/${devoirId}`} variante="contour" className="min-h-[48px]">
+                    {txa("vide.voirDevoir")}
+                  </LienBouton>
+                )
               }
             />
           )}

@@ -13,6 +13,8 @@ import { Coquille } from "@/components/layout/coquille";
 import { Toasts, toast } from "@/components/ui/toast";
 import { Bouton, LienBouton } from "@/components/ui/bouton";
 import { useTextes } from "@/lib/textes";
+import { MoteurAides } from "@/modules/aides/MoteurAides";
+import { Reperes } from "@/modules/aides/Reperes";
 import { LogIn, Repeat } from "lucide-react";
 import type { DefRoute } from "@/routes-types";
 
@@ -233,6 +235,9 @@ export default function App() {
         <FournisseurFlux>
           <Routeur />
           <Toasts />
+          {/* Aide dans l'écran (chantier 4) : ici pour couvrir aussi les pages sans coquille. */}
+          <MoteurAides />
+          <Reperes />
         </FournisseurFlux>
       </FournisseurAuth>
     </QueryClientProvider>

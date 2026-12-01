@@ -8,7 +8,21 @@ import { Selection } from "@/components/ui/champs";
 import { FilDesSeances } from "@/components/seances/FilDesSeances";
 import { useTextes } from "@/lib/textes";
 import { t } from "@shared/textes/travail";
+import { t as textesAides } from "@shared/textes/aides";
+import { Bouton } from "@/components/ui/bouton";
+import { useDemarrerUnCours } from "@/modules/live/demarrer";
 import type { CoursResume } from "@shared/schema";
+
+/** Le bouton de l'écran vide : « Démarrer un cours », comme sur l'accueil. */
+function BoutonDemarrerVide() {
+  const txa = useTextes(textesAides);
+  const { demarrer, envoi } = useDemarrerUnCours();
+  return (
+    <Bouton taille="lg" className="min-h-[56px]" chargement={envoi} onClick={() => void demarrer()}>
+      {txa("vide.demarrer")}
+    </Bouton>
+  );
+}
 
 export default function PageMesSeances() {
   const tx = useTextes(t);
@@ -28,7 +42,7 @@ export default function PageMesSeances() {
           ))}
         </Selection>
       )}
-      <FilDesSeances filtres={{ cours }} />
+      <FilDesSeances filtres={{ cours }} actionVide={<BoutonDemarrerVide />} />
     </Page>
   );
 }

@@ -118,8 +118,12 @@ export function PastilleDate({ jour, mois, className, ton = "creme" }: { jour: s
   );
 }
 
-/** Message d'erreur en ligne, avec bouton réessayer. */
-export function Erreur({ message, reessayer, className }: { message: string; reessayer?: () => void; className?: string }) {
+/**
+ * Message d'erreur en ligne, avec bouton réessayer. `recharger` : sans `reessayer`, un bouton « Recharger la page »
+ * (seulement pour une page entière qui n'a pas pu se charger : jamais sous un formulaire, dans une fenêtre ou un
+ * petit bloc, où recharger ferait perdre ce qui a été saisi).
+ */
+export function Erreur({ message, reessayer, recharger, className }: { message: string; reessayer?: () => void; recharger?: boolean; className?: string }) {
   return (
     <div className={cn("flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-danger-clair px-5 py-4 text-[15px] text-danger", className)} role="alert">
       <span className="font-semibold">{message}</span>
@@ -128,8 +132,8 @@ export function Erreur({ message, reessayer, className }: { message: string; ree
           Réessayer
         </button>
       )}
-      {!reessayer && (
-        <button onClick={() => window.location.reload()} className="rounded-lg bg-white px-3 py-1.5 text-sm font-bold text-danger hover:bg-danger hover:text-white">
+      {!reessayer && recharger && (
+        <button type="button" onClick={() => window.location.reload()} className="min-h-[44px] rounded-lg bg-white px-3 py-1.5 text-sm font-bold text-danger hover:bg-danger hover:text-white">
           Recharger la page
         </button>
       )}

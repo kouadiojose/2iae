@@ -112,8 +112,10 @@ export async function calculerResume(lundi: Date): Promise<ContenuResume> {
 
   const types = [...new Set([...Object.keys(m.rangesParType), ...Object.keys(p.rangesParType)])];
   const corrections: CorrectionDto[] = (
-    await pool.query<{ id: number; details: Record<string, unknown>; cree_le: Date; annulee: boolean }>(
+    await pool.query<{ id: number; details: Record<string, unknown>; cree_le: Date; annulee: boolean; cours: string | null; etudiant: string | null }>(
       `SELECT j.id, j.details, j.cree_le,
+              (SELECT c.titre FROM campus.cours c WHERE c.id::text = j.details->>'coursId') AS cours,
+              (SELECT u.prenom || ' ' || u.nom FROM campus.utilisateurs u WHERE u.id::text = j.details->>'etudiantId') AS etudiant,
               EXISTS (SELECT 1 FROM campus.journal a WHERE a.action = 'rangement_correction_annulee' AND (a.details->>'journalId')::int = j.id) AS annulee
          FROM campus.journal j WHERE j.action = 'rangement_correction' AND j.cree_le >= $1 AND j.cree_le < $2 ORDER BY j.id DESC LIMIT 100`,
       [lundi, fin],
@@ -123,7 +125,10 @@ export async function calculerResume(lundi: Date): Promise<ContenuResume> {
     regle: String(r.details.regle ?? ""),
     type: String(r.details.type ?? ""),
     le: r.cree_le.toISOString(),
-    resume: r.details.type === "inscription" ? `Étudiant ${r.details.etudiantId} inscrit au cours ${r.details.coursId}` : `Cours ${r.details.coursId} archivé`,
+    resume:
+      r.details.type === "inscription"
+        ? `${r.etudiant ?? "Un étudiant"} inscrit(e) à « ${r.cours ?? "un cours supprimé"} »`
+        : `« ${r.cours ?? "Un cours supprimé"} » archivé (copie vide en double)`,
     annulable: !r.annulee,
   }));
 

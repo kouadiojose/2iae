@@ -65,8 +65,8 @@ export async function appliquerReponse(origine: string, reponse: PropositionIaRa
   const seance = /^rangement:seance:(\d+)$/.exec(origine);
   if (seance) {
     const seanceId = Number(seance[1]);
-    const { rows } = await pool.query<{ id: number; regle: string; phrase: string; cours_id: number }>(
-      `SELECT c.id, c.regle, c.phrase, s.cours_id
+    const { rows } = await pool.query<{ id: number; regle: string; phrase: string; cours_id: number; lance_par_id: number | null }>(
+      `SELECT c.id, c.regle, c.phrase, s.cours_id, s.lance_par_id
          FROM campus.constats c JOIN campus.seances s ON s.id = (c.objet->>'seanceId')::int
         WHERE c.statut = 'ouvert' AND c.proposition_ia IS NULL AND c.regle IN ('seance-a-confirmer', 'seance-a-confirmer-direction') AND (c.objet->>'seanceId')::int = $1`,
       [seanceId],
@@ -75,7 +75,15 @@ export async function appliquerReponse(origine: string, reponse: PropositionIaRa
     const fiable = reponse.nature === "cours" && Number(reponse.confiance) >= 0.85;
     const autre =
       fiable && reponse.coursId && reponse.coursId !== rows[0].cours_id
-        ? (await pool.query<{ id: number; titre: string }>(`SELECT id, titre FROM campus.cours WHERE id = $1 AND statut <> 'archive' AND code <> $2`, [reponse.coursId, CODE_COURS_REUNIONS])).rows[0]
+        ? // Seulement un des cours montrés à l'IA : ceux de la personne qui a lancé la séance.
+          (
+            await pool.query<{ id: number; titre: string }>(
+              `SELECT c.id, c.titre FROM campus.cours c
+                WHERE c.id = $1 AND c.statut <> 'archive' AND c.code <> $2
+                  AND (c.formateur_id = $3 OR EXISTS (SELECT 1 FROM campus.cours_formateurs f WHERE f.cours_id = c.id AND f.formateur_id = $3))`,
+              [reponse.coursId, CODE_COURS_REUNIONS, rows[0].lance_par_id],
+            )
+          ).rows[0]
         : undefined;
     const memeCours = fiable && reponse.coursId === rows[0].cours_id;
     const stockee: PropositionIaRangement = { nature: reponse.nature, coursId: reponse.coursId, confiance: Number(reponse.confiance), raison: String(reponse.raison ?? "").slice(0, 400) };
@@ -106,7 +114,7 @@ export async function appliquerReponse(origine: string, reponse: PropositionIaRa
 /** Relit les réponses données par la routine du soir (demandes_ia) et les applique. */
 export async function recupererReponses(): Promise<number> {
   const { rows } = await pool.query<{ origine: string; reponse: PropositionIaRangement & Record<string, unknown> }>(
-    `SELECT origine, reponse FROM campus.demandes_ia WHERE origine LIKE 'rangement:%' AND repondu_le IS NOT NULL AND cree_le > now() - interval '30 days'`,
+    `SELECT origine, reponse FROM campus.demandes_ia WHERE origine LIKE 'rangement:%' AND repondu_le > now() - interval '3 days'`,
   );
   for (const r of rows) await appliquerReponse(r.origine, r.reponse).catch((e) => console.error("[rangement-ia]", (e as Error).message));
   return rows.length;

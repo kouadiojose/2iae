@@ -1,5 +1,7 @@
 // /a-ranger : ce que le campus a vu de travers, une phrase et un bouton par ligne (server/rangement, chantier 3).
 // Le bouton orange fait le geste prérempli ; « Plus tard » repousse d'un jour ; « Ce n'est pas pour moi » ferme la ligne.
+// Pendant l'essai (simulation), la direction voit les boutons tels qu'ils seront, mais ils ne font rien : confirmer une
+// séance depuis ici enverrait replays et devoirs aux étudiants.
 import { useState } from "react";
 import { useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
@@ -88,6 +90,7 @@ export default function PageARanger() {
         <ul className="flex flex-col gap-4">
           {data.constats.map((c) => {
             const pasLeMien = c.destinataire !== undefined;
+            const essai = c.simulation;
             return (
               <li key={c.id} className={`flex flex-col gap-4 rounded-[24px] border bg-white p-5 shadow-carte ${c.gravite === "urgent" ? "border-2 border-orange" : "border-ligne"}`} data-constat={c.regle}>
                 {c.simulation && (
@@ -100,11 +103,25 @@ export default function PageARanger() {
                 {!pasLeMien && (
                   <>
                     <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-                      <Bouton taille="lg" className="min-h-[64px] w-full text-[20px] font-black sm:w-auto" chargement={enCours === c.id} onClick={() => void lancer(c, "principal")}>
+                      <Bouton
+                        taille="lg"
+                        className="min-h-[64px] w-full text-[20px] font-black sm:w-auto"
+                        chargement={enCours === c.id}
+                        disabled={essai}
+                        title={essai ? tx("page.essai.bouton") : undefined}
+                        onClick={() => void lancer(c, "principal")}
+                      >
                         {c.action.libelle}
                       </Bouton>
                       {c.actionSecondaire && (
-                        <Bouton variante="contour" taille="lg" className="min-h-[64px] w-full text-[18px] sm:w-auto" disabled={enCours === c.id} onClick={() => void lancer(c, "secondaire")}>
+                        <Bouton
+                          variante="contour"
+                          taille="lg"
+                          className="min-h-[64px] w-full text-[18px] sm:w-auto"
+                          disabled={essai || enCours === c.id}
+                          title={essai ? tx("page.essai.bouton") : undefined}
+                          onClick={() => void lancer(c, "secondaire")}
+                        >
                           {c.actionSecondaire.libelle}
                         </Bouton>
                       )}

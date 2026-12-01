@@ -8,8 +8,12 @@
 //
 // Essai (RANGEMENT_SIMULATION) : les constats sont écrits avec simulation = true, vus de la direction seule ; aucune
 // notification ne part (journal « rangement_envoi_simule »), aucune correction n'est faite (journal
-// « rangement_correction_simulee »). Les verrous « une seule fois » de l'essai ont leur propre préfixe : le premier
-// passage en réel repart de zéro. Les tâches ne démarrent jamais tant que HORS_LIGNE est vrai (taches.ts).
+// « rangement_correction_simulee »), aucune demande d'IA n'est faite. Les verrous « une seule fois » de l'essai ont leur
+// propre préfixe : le premier passage en réel repart de zéro. Les tâches ne démarrent jamais tant que HORS_LIGNE est vrai
+// (taches.ts).
+//
+// Destinataires : seulement le personnel actif (formateur, direction, vie scolaire), jamais un compte de campus ou de
+// salle (écran sans cloche), quelle que soit la règle qui le propose (filtre unique, dans passe()).
 import { pool } from "../db";
 import { notifier, estHeureCalme } from "../notifications";
 import { planifier } from "../taches";
@@ -18,10 +22,12 @@ import { RANGEMENT_ACTIF, RANGEMENT_SIMULATION, REGLES_ACTIVES, HEURE_MATIN, MIN
 import { lotIa, recupererReponses } from "./ia";
 import { lundiDe, produireResume, semaineIso } from "./semaine";
 import { t } from "@shared/textes/rangement";
+import { estProfilCampus, type Utilisateur } from "@shared/schema";
 
 const J = 86_400_000;
 const jourDe = (d: Date) => d.toISOString().slice(0, 10);
 const prefixe = () => (RANGEMENT_SIMULATION ? "sim-" : "");
+const prefixeConstat = () => (RANGEMENT_SIMULATION ? "sim:" : "");
 
 /** Verrou « une seule fois » : vrai pour le premier qui le prend. */
 export async function verrou(cle: string): Promise<boolean> {
@@ -48,9 +54,18 @@ export type Bilan = {
 type Ligne = { id: number; cle: string; destinataire_id: number; statut: string; regle_le: Date | null; cree_le: Date; proposition_ia: unknown };
 
 /** Écrit les propositions d'une règle : nouvelles, déjà vues, rouvertes ; ce qui a disparu est « rangé » (disparu / auto). */
-async function ecrire(idRegle: string, gravite: string, props: Proposition[], corriges: Set<string>, maintenant: Date) {
+async function ecrire(idRegle: string, gravite: string, brutes: Proposition[], corrigesBruts: Set<string>, maintenant: Date) {
+  // Les constats de l'essai ont leur propre clé (« sim: ») : un retour à l'essai après le réel ne touche jamais aux
+  // constats réels, et l'index unique (cle, destinataire_id) ne mélange pas les deux.
+  const props = brutes.map((p) => ({ ...p, cle: prefixeConstat() + p.cle }));
+  const corriges = new Set([...corrigesBruts].map((c) => prefixeConstat() + c));
+  // Les ouverts (pour l'auto-guérison) et ceux des clés vues ce passage (pour rouvrir) : pas tout l'historique.
   const existants = (
-    await pool.query<Ligne>(`SELECT id, cle, destinataire_id, statut, regle_le, cree_le, proposition_ia FROM campus.constats WHERE regle = $1`, [idRegle])
+    await pool.query<Ligne>(
+      `SELECT id, cle, destinataire_id, statut, regle_le, cree_le, proposition_ia FROM campus.constats
+        WHERE regle = $1 AND simulation = $3 AND (statut = 'ouvert' OR cle = ANY($2::text[]))`,
+      [idRegle, [...new Set(props.map((p) => p.cle))], RANGEMENT_SIMULATION],
+    )
   ).rows;
   const parCle = new Map(existants.map((e) => [`${e.cle}|${e.destinataire_id}`, e]));
   const presentes = new Set<string>();
@@ -99,6 +114,16 @@ async function ecrire(idRegle: string, gravite: string, props: Proposition[], co
   }
 }
 
+/** Personnel actif qui peut recevoir une question : ni étudiant, ni compte de salle ou de campus. */
+async function destinatairesPermis(ids: number[]): Promise<Set<number>> {
+  if (!ids.length) return new Set();
+  const { rows } = await pool.query<Pick<Utilisateur, "id" | "role" | "profil">>(
+    `SELECT id, role, profil FROM campus.utilisateurs WHERE id = ANY($1::int[]) AND actif AND role IN ('formateur', 'admin', 'vie_scolaire')`,
+    [ids],
+  );
+  return new Set(rows.filter((u) => !estProfilCampus(u)).map((u) => u.id));
+}
+
 let enCours = false;
 
 export async function passe(o: { force?: boolean; ia?: boolean; resume?: boolean; maintenant?: Date } = {}): Promise<Bilan> {
@@ -118,7 +143,9 @@ export async function passe(o: { force?: boolean; ia?: boolean; resume?: boolean
       if (!REGLES_ACTIVES[r.id]) continue;
       if (r.frequence === "jour" && !regleJour) continue;
       try {
-        const brutes = await r.executer(maintenant);
+        const toutes = await r.executer(maintenant);
+        const permis = await destinatairesPermis([...new Set(toutes.flatMap((p) => (p.destinataireId === undefined ? [] : [p.destinataireId])))]);
+        const brutes = toutes.filter((p) => p.destinataireId === undefined || permis.has(p.destinataireId));
         const gardees: Proposition[] = [];
         const corriges = new Set<string>();
         const vus = new Set<string>();
@@ -152,12 +179,17 @@ export async function passe(o: { force?: boolean; ia?: boolean; resume?: boolean
     const expires = await pool.query(`UPDATE campus.constats SET statut = 'expire', issue = 'expire', regle_le = now() WHERE statut = 'ouvert' AND expire_le < $1`, [maintenant]);
     bilan.expires = expires.rowCount ?? 0;
 
-    // L'IA du soir : réponses de la routine relues à chaque passage, lot de 17 h une fois par jour.
-    await recupererReponses().catch((e) => console.error("[rangement] réponses d'IA :", (e as Error).message));
-    if (o.ia || (heure >= HEURE_IA * 60 && (await verrou(`ia:${jour}`)))) bilan.ia = await lotIa(maintenant).catch((e) => (console.error("[rangement] IA :", (e as Error).message), 0));
+    // L'IA du soir : réponses de la routine relues à chaque passage, lot de 17 h une fois par jour. Jamais pendant
+    // l'essai, même demandé : une demande d'IA écrit dans demandes_ia (et coûte, hors mode du soir).
+    if (!RANGEMENT_SIMULATION) {
+      await recupererReponses().catch((e) => console.error("[rangement] réponses d'IA :", (e as Error).message));
+      if (o.ia || (heure >= HEURE_IA * 60 && (await verrou(`ia:${jour}`)))) bilan.ia = await lotIa(maintenant).catch((e) => (console.error("[rangement] IA :", (e as Error).message), 0));
+    }
 
     bilan.urgentes = await prevenirUrgents();
-    bilan.matins = await resumesDuMatin(maintenant, o.force === true);
+    // « force » (bouton de la direction) ne passe outre l'heure, le dimanche et les heures calmes que pendant l'essai :
+    // en réel, un passage forcé à 23 h ne réveille personne.
+    bilan.matins = await resumesDuMatin(maintenant, o.force === true && RANGEMENT_SIMULATION);
 
     // Le lundi, le résumé de la semaine écoulée.
     const lundi = lundiDe(maintenant);
@@ -191,8 +223,8 @@ async function prevenirUrgents(): Promise<number> {
 
 /**
  * Au plus une notification par personne et par matin : pas le dimanche, jamais en heures calmes, seulement s'il y a du
- * nouveau (constat jamais annoncé) ou un rappel à 3 et 7 jours pour le plus ancien. Avec « force » (essais) l'heure du
- * matin, le dimanche et les heures calmes ne comptent pas ; le verrou du jour, si.
+ * nouveau (constat jamais annoncé) ou un rappel à 3 et 7 jours pour le plus ancien. Avec « force » (essai seulement)
+ * l'heure du matin, le dimanche et les heures calmes ne comptent pas ; le verrou du jour, si.
  */
 async function resumesDuMatin(maintenant: Date, force: boolean): Promise<number> {
   if (!force && maintenant.getUTCHours() * 60 + maintenant.getUTCMinutes() < HEURE_MATIN * 60 + MINUTE_MATIN) return 0;

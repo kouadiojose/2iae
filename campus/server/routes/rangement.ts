@@ -12,6 +12,7 @@ import { coursDansPerimetre } from "./annonces";
 import { passe } from "../rangement/moteur";
 import { RANGEMENT_SIMULATION } from "../rangement/reglages";
 import { lundiDeSemaine } from "../rangement/semaine";
+import { presentsNonInscrits } from "../rangement/regles";
 import { estProfilCampus, peut, type Utilisateur } from "@shared/schema";
 import type { ApercuDto, ConstatDto, MesConstatsDto, ResumesDto, ActionRangement } from "@shared/rangement";
 
@@ -87,6 +88,26 @@ async function archiverCours(u: Utilisateur, coursId: number) {
   if (c.publierSurSite) prevenirSite("cours");
 }
 
+/**
+ * Inscrit au cours les étudiants que le constat nomme, s'ils y sont toujours venus sans en être (revérifié ici), et
+ * seulement si cette personne enseigne le cours (ou la direction).
+ */
+async function inscrireEtudiants(u: Utilisateur, coursId: number, demandes: number[]): Promise<number> {
+  const c = await coursEnseigne(u, coursId);
+  if (c.statut === "archive") throw invalide("Ce cours est archivé.");
+  const perimetre = perimetreSites(u);
+  if (perimetre && !(await coursDansPerimetre(coursId, perimetre))) throw interdit("Ce cours est suivi par d'autres campus : seuls son formateur et la direction peuvent le modifier.");
+  const toujours = new Set((await presentsNonInscrits(new Date(), coursId)).map((l) => l.etudiant_id));
+  const ids = [...new Set(demandes)].filter((id) => toujours.has(id));
+  if (!ids.length) return 0;
+  const { rows } = await pool.query<{ utilisateur_id: number }>(
+    `INSERT INTO campus.inscriptions (cours_id, utilisateur_id) SELECT $1, x FROM unnest($2::int[]) AS x ON CONFLICT DO NOTHING RETURNING utilisateur_id`,
+    [coursId, ids],
+  );
+  if (rows.length) await journaliser(u.id, "rangement_inscription", { coursId, etudiantIds: rows.map((r) => r.utilisateur_id) });
+  return rows.length;
+}
+
 const nombreDe = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v > 0 ? v : null);
 
 export function enregistrerRangement(app: Express) {
@@ -117,6 +138,8 @@ export function enregistrerRangement(app: Express) {
     route(async (req, res) => {
       const u = moi(req);
       const { bouton } = valider(z.object({ bouton: z.enum(["principal", "secondaire"]) }), req.body ?? {});
+      // Essai : les boutons sont montrés, ils ne font rien (aucune donnée ne change à cause de l'agent).
+      if (RANGEMENT_SIMULATION) throw new ErreurHttp(409, "Pendant l'essai, ce bouton ne fait rien.");
       const c = await monConstat(u, idParam(req));
       const action = bouton === "principal" ? c.action : c.action_secondaire;
       if (!action || action.type !== "interne") throw invalide("Ce bouton ne s'exécute pas ici.");
@@ -129,6 +152,11 @@ export function enregistrerRangement(app: Express) {
         const coursId = nombreDe(action.params.coursId);
         if (!coursId) throw invalide("Constat incomplet.");
         await archiverCours(u, coursId);
+      } else if (action.nom === "inscrire-etudiants") {
+        const coursId = nombreDe(action.params.coursId);
+        const etudiantIds = Array.isArray(action.params.etudiantIds) ? (action.params.etudiantIds as unknown[]).map(nombreDe).filter((x): x is number => x !== null) : [];
+        if (!coursId || !etudiantIds.length) throw invalide("Constat incomplet.");
+        await inscrireEtudiants(u, coursId, etudiantIds);
       } else {
         await fermer(c.id, "ignore", "ignore", u.id);
         return res.json({ ok: true });

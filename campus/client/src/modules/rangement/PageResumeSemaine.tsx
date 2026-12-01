@@ -63,7 +63,7 @@ export default function PageResumeSemaine() {
             <select className="min-h-[48px] rounded-xl border border-ligne bg-white px-4" value={semaine ?? ""} onChange={(e) => setChoix(e.target.value)}>
               {liste.data.semaines.map((s) => (
                 <option key={s.semaine} value={s.semaine}>
-                  {s.semaine} ({s.du ? dateCourte(s.du) : ""})
+                  {s.du ? `du ${dateCourte(s.du)}` : s.semaine}
                 </option>
               ))}
             </select>
@@ -72,7 +72,7 @@ export default function PageResumeSemaine() {
             <Chargement lignes={3} />
           ) : (
             <>
-              {r.simulation && <p className="rounded-2xl border-2 border-orange bg-orange-clair px-5 py-3 text-[16px] font-bold">{tx("page.essai")}</p>}
+              {r.simulation && <p className="rounded-2xl border-2 border-orange bg-orange-clair px-5 py-3 text-[16px] font-bold">{tx("semaine.essai")}</p>}
 
               <Section titre={tx("semaine.rangeTout")}>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">

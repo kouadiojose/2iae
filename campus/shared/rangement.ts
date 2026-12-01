@@ -25,7 +25,7 @@ export type Gravite = "urgent" | "normal" | "info";
 export type ActionRangement =
   | { libelle: string; type: "lien"; href: string }
   | { libelle: string; type: "api"; methode: "POST" | "PUT" | "PATCH" | "DELETE"; url: string; corps?: Record<string, unknown> }
-  | { libelle: string; type: "interne"; nom: "ajouter-classes" | "archiver-cours" | "ignorer"; params: Record<string, unknown> };
+  | { libelle: string; type: "interne"; nom: "ajouter-classes" | "archiver-cours" | "inscrire-etudiants" | "ignorer"; params: Record<string, unknown> };
 
 /** Réponse de l'IA du soir sur une séance douteuse ou deux cours qui se ressemblent. */
 export type PropositionIaRangement = {

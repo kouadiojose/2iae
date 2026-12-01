@@ -31,3 +31,5 @@ CREATE INDEX IF NOT EXISTS "constats_regle_idx" ON "campus"."constats" ("regle",
 CREATE TABLE IF NOT EXISTS "campus"."rangement_passages" ("cle" text PRIMARY KEY, "le" timestamptz NOT NULL DEFAULT now());
 --> statement-breakpoint
 CREATE TABLE IF NOT EXISTS "campus"."rangement_resumes" ("semaine" text PRIMARY KEY, "contenu" jsonb NOT NULL, "cree_le" timestamptz NOT NULL DEFAULT now());
+--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "journal_rangement_idx" ON "campus"."journal" ("action","id") WHERE "action" IN ('rangement_correction','rangement_correction_annulee','rangement_correction_simulee','rangement_envoi_simule','rangement_ia','rangement_inscription');
